@@ -87,6 +87,27 @@ spec:
                 secretKeyRef:
                   name: mcs-wallet-diagnostics-config
                   key: jwt-jwk-set-uri
+            # Cognito remains explicitly opt-in; this client must match Provider's M2M client.
+            - name: MCS_COGNITO_ENABLED
+              value: "false"
+            - name: MCS_COGNITO_ISSUER_URI
+              valueFrom:
+                secretKeyRef:
+                  name: mcs-wallet-diagnostics-config
+                  key: cognito-issuer-uri
+                  optional: true
+            - name: MCS_COGNITO_ADMIN_CLIENT_IDS
+              valueFrom:
+                secretKeyRef:
+                  name: mcs-wallet-diagnostics-config
+                  key: cognito-admin-client-ids
+                  optional: true
+            - name: MCS_COGNITO_PROVIDER_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: mcs-wallet-diagnostics-config
+                  key: provider-sync-client-id
+                  optional: true
             - name: MCS_PROVIDER_SYNC_CLIENT_ID
               valueFrom:
                 secretKeyRef:

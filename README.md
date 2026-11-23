@@ -1,6 +1,8 @@
-# mcs-wallet-diagnostics 0.3.0 — Java 21 · PostgreSQL · AWS EKS
+# mcs-wallet-diagnostics 0.4.0 — Java 21 · PostgreSQL · AWS EKS
 
-**Estado:** fuentes migradas, pruebas Maven/E2E **pendientes de ejecutar**. Este backend no sustituye aún la integración del cliente móvil. No contiene endpoints productivos ni credenciales.
+> **Para Infraestructura MTC (23/11/2026):** ir primero a [Amazon Cognito — instrucciones de aprovisionamiento](#amazon-cognito--instrucciones-de-aprovisionamiento-qa-y-prd-23112026). Contiene recursos AWS, variables **exactas**, Secrets del Deployment, flujo M2M y datos que Infraestructura debe entregar a Desarrollo.
+
+**Estado verificado el 23/11/2026:** `mvn -B -ntp -f mcs-wallet-diagnostics/pom.xml clean verify` = **BUILD SUCCESS**, Java 21, 25 tests contabilizados (20 OK, 5 omitidos de integración PostgreSQL); JAR generado. La integración Cognito del Lote 1 + hotfix 1.1 **no está homologada contra AWS ni activada**. Persisten validaciones E2E/infraestructura y base de datos real.
 
 ## Arquitectura criptográfica (sin cambio respecto a 0.2.0)
 
@@ -47,10 +49,10 @@ El hash registry no se elimina al borrar la partición histórica salvo decisió
 ```bash
 java -version
 mvn -B -ntp clean verify
-docker build -t mcs-wallet-diagnostics:0.3.0 .
+docker build -t mcs-wallet-diagnostics:0.4.0 .
 ```
 
-**Pendiente:** CI Maven JDK21, Flyway contra PostgreSQL 16+, reintentos simultáneos, timeouts, índices/particiones, RDS/IAM/TLS, JWE móvil real, pruebas de seguridad, logging AWS, despliegue e integración E2E.
+**Pendiente:** pruebas PostgreSQL omitidas, CI institucional, Flyway contra PostgreSQL 16+, reintentos simultáneos, timeouts, índices/particiones, RDS/IAM/TLS, JWE móvil real, pruebas de seguridad, logging AWS, despliegue e integración E2E.
 
 ## 0.4.0 — Aprovisionamiento automático Provider
 
@@ -72,6 +74,10 @@ API interna `PUT/DELETE /api/v1/internal/devices/{deviceId}/keys/{keyId}` con JW
 | `MCS_ADMIN_JWT_AUDIENCE` | `sin valor predeterminado` | Audience autorizada |
 | `MCS_ADMIN_JWT_ISSUER_URI` | `sin valor predeterminado` | Issuer del servicio de identidad |
 | `MCS_ADMIN_JWT_JWK_SET_URI` | `sin valor predeterminado` | JWKS verificado del emisor |
+| `MCS_COGNITO_ENABLED` | `false` | **Nuevo**: activar `true` solo tras pruebas y despliegue QA |
+| `MCS_COGNITO_ISSUER_URI` | vacío | **Nuevo**: issuer Cognito real del mismo User Pool de Provider |
+| `MCS_COGNITO_ADMIN_CLIENT_IDS` | vacío | **Nuevo**: lista `client_id` autorizados a administración, separados por coma |
+| `MCS_COGNITO_PROVIDER_CLIENT_ID` | vacío | **Nuevo**: client ID M2M de Provider→Diagnostics; igual a `MCS_PROVIDER_SYNC_CLIENT_ID` |
 | `MCS_CLOCK_SKEW_SECONDS` | `300` | Conservar predeterminado salvo dimensionamiento/validación del ambiente |
 | `MCS_DB_PASSWORD` | `sin valor predeterminado` | Secret |
 | `MCS_DB_POOL_MAX_SIZE` | `8` | Conservar predeterminado salvo dimensionamiento/validación del ambiente |
@@ -102,3 +108,68 @@ API interna `PUT/DELETE /api/v1/internal/devices/{deviceId}/keys/{keyId}` con JW
 **Criterio de activación:** no activar controles nuevos con valores de ejemplo. Los secretos y certificados se proporcionan por los mecanismos institucionales, no mediante el repositorio. Los flags nuevos desactivados conservan el flujo anterior mientras se ejecutan pruebas E2E.
 
 **Verificación histórica antes de la entrega:** ejecutar `git diff <commit-actualmente-desplegado> HEAD -- .` dentro de este repositorio, revisar cambios de `application.*`, Dockerfile, Helm, `*.env` y referencias de variables en el código. Marcar como `EXISTENTE` cualquier nombre que ya estuviera operativo y no haya cambiado su interpretación.
+
+---
+
+## Amazon Cognito — instrucciones de aprovisionamiento QA y PRD (23/11/2026)
+
+### 1. Alcance de Diagnostics
+
+`mcs-wallet-diagnostics` valida JWT OAuth2 para API de administración y sincronización privada de claves desde Provider. **Cognito es opcional**: `MCS_COGNITO_ENABLED=false` de forma predeterminada. La ingestión del móvil sigue autenticándose con firma ECDSA, JWE, nonce y claves enroladas; **no** convertirla en login Cognito. El flujo de autenticación del ciudadano RENIEC/SSOIUGO permanece ajeno a este cliente técnico.
+
+**Contrato Cognito propuesto:** User Pool por ambiente y Resource Server con identificador exacto `mtc-wallet-diagnostics`; scopes `diagnostics.device.sync`, `diagnostics.read`, `diagnostics.admin`. Los scopes del token son `mtc-wallet-diagnostics/<nombre>`. El App Client M2M exclusivo Provider→Diagnostics solo debe poder solicitar `mtc-wallet-diagnostics/diagnostics.device.sync`, mediante grant **exclusivo** `client_credentials`. No mezclar ese cliente con clientes de portal o administración.
+
+Infraestructura puede reutilizar un User Pool ya aprobado para ambos microservicios, siempre que pertenezcan al **mismo ambiente** y su emisor y scope coincidan. Revisar los parámetros efectivos del User Pool y la configuración desplegada antes de crear o cambiar recursos.
+
+### 2. Variables EXACTAS de mcs-wallet-diagnostics
+
+| Variable | Estado antes de activar | Valor/acción al activar Cognito en QA | Fuente de Kubernetes |
+|---|---|---|---|
+| `MCS_COGNITO_ENABLED` | `false` | `true` solo después de pruebas QA | **`k8s/deployment.yaml` tiene actualmente el literal `"false"`**: Infra debe cambiar el manifiesto renderizado/pipeline para QA |
+| `MCS_COGNITO_ISSUER_URI` | Vacío o no utilizado si flag `false` | Issuer **exacto** del User Pool Cognito de QA, igual a Provider | `mcs-wallet-diagnostics-config` clave `cognito-issuer-uri` (`optional: true` en plantilla) |
+| `MCS_COGNITO_ADMIN_CLIENT_IDS` | Vacío | Lista de App Client IDs permitidos para administración, separados por comas | `mcs-wallet-diagnostics-config` clave `cognito-admin-client-ids` |
+| `MCS_COGNITO_PROVIDER_CLIENT_ID` | Vacío | **ID del M2M dedicado Provider→Diagnostics** | `mcs-wallet-diagnostics-config` clave `provider-sync-client-id` |
+| `MCS_PROVIDER_SYNC_CLIENT_ID` | Vacío | **Mismo ID exacto** que `MCS_COGNITO_PROVIDER_CLIENT_ID` y `WALLET_DIAG_SYNC_CLIENT_ID` de Provider | `mcs-wallet-diagnostics-config` clave `provider-sync-client-id` |
+| `MCS_ADMIN_JWT_ISSUER_URI` | Valor legacy obligatorio | **Conservar valor válido legacy durante la transición**; no dejar placeholder sin resolver | Secret `mcs-wallet-diagnostics-config` clave `jwt-issuer-uri` |
+| `MCS_ADMIN_JWT_JWK_SET_URI` | Valor legacy obligatorio | **Conservar valor válido legacy durante la transición**; no confundir con token URL | Secret `mcs-wallet-diagnostics-config` clave `jwt-jwk-set-uri` |
+| `MCS_ADMIN_JWT_AUDIENCE` | Valor legacy obligatorio | **Conservar valor válido legacy durante la transición**, no inventar `aud` para el token M2M | Secret `mcs-wallet-diagnostics-config` clave `jwt-audience` |
+
+El decoder Cognito, cuando el flag está activo, valida `iss`, firma del JWKS, vigencia, `token_use=access` y presencia de `client_id`; los controladores y reglas de Spring Security exigen `client_id` permitido y scopes para administración/sync. El **M2M Client Credentials no debe depender de un `aud` inventado**: el perfil de validación de Cognito del lote no exige `aud` para M2M; el perfil legacy sigue conservando la configuración anterior de audiencia. Esta decisión **debe verificarse** mediante tokens reales saneados y pruebas negativas antes de activar QA.
+
+**No añadir client secrets M2M en Diagnostics.** Diagnostics no obtiene tokens; **valida** los tokens que Provider presenta. El secreto de Client Credentials solo reside en Provider/Secrets Manager. Las claves privadas JWE (`MCS_ENCRYPTION_KEYS_DIRECTORY`, `MCS_ENCRYPTION_ACTIVE_KID`) también son independientes de Cognito y **no** deben modificarse ni exponerse.
+
+### 3. Manifiestos K8s, recursos AWS y controles de red
+
+1. Revisar `k8s/deployment.yaml`: `MCS_COGNITO_ENABLED` está configurado explícitamente como `"false"`; **aprovisionar Cognito por sí solo no activa el servicio**. El cambio a `true` deberá venir de la plantilla/overlay QA aprobada. En PRD conservar `false` hasta homologación.
+2. Materializar el Secret `mcs-wallet-diagnostics-config` con claves `cognito-issuer-uri`, `cognito-admin-client-ids`, `provider-sync-client-id` y conservar las claves ya requeridas de JWT legacy y PostgreSQL. En la plantilla las tres claves Cognito son **opcionales** para permitir instalación con el flag apagado.
+3. Entregar el **issuer** real del User Pool y el dominio/token endpoint a Provider, no a la aplicación móvil. Formato habitual `https://cognito-idp.<REGION>.amazonaws.com/<POOL_ID>`; JWKS `issuer + /.well-known/jwks.json`. No confundir el dominio `/oauth2/token` con el issuer del User Pool. Informar si AWS proporciona un formato de issuer diferente.
+4. Configurar Resource Server Cognito `mtc-wallet-diagnostics`, scopes `diagnostics.device.sync`, `diagnostics.read`, `diagnostics.admin` y asociarlos únicamente a App Clients autorizados. Separar M2M de login/gestión administrativa.
+5. Restringir **red privada e Istio**: `PUT/DELETE /api/v1/internal/devices/{deviceId}/keys/{keyId}` no deben exponerse en gateway público, y el client ID M2M debe ser el único autorizado. Conservar firma ECDSA, JWE y controles antirreplay del canal móvil.
+6. Asegurar egress DNS/TLS/JWKS del pod a Cognito, y logs de denegación sin exponer JWT, PII, client secrets ni payloads. Mantener DB/Flyway/JWE/RDS TLS como ya estén aprobados.
+
+### 4. Valores a devolver a Desarrollo (sin secretos)
+
+| Información | Requerimiento exacto por ambiente |
+|---|---|
+| User Pool | Cuenta AWS/alias, región, User Pool ID, issuer literal, OIDC discovery, JWKS y dominio/token endpoint |
+| Resource Server | Identifier `mtc-wallet-diagnostics`, scopes efectivos con prefijo (nombre completo) |
+| Client IDs | IDs y grant/scopes autorizados de clientes administrativos; **ID M2M** que Provider usará y Diagnostics validará |
+| Secrets / deployment | ARN/nombre de secretos, referencia EKS a `mcs-wallet-diagnostics-config`, namespace, overlays/ConfigMaps e IAM aplicables |
+| Seguridad/red | Confirmación de mTLS hacia Provider, endpoint privado Diagnostics y denegación pública de `/api/v1/internal/**`; rutas de egress a issuer y JWKS |
+| Claims/issuer | JSON **saneado y ficticio** del layout de claims QA esperado (`iss`, `token_use`, `client_id`, `scope`, expiración), y versión/formato de issuer; **sin token firmado** |
+| Identidad portal | Definición de MFA y federación, callback URLs, rol/entidad/claims, o constancia de que no está incluido en este lote |
+
+El valor `MCS_COGNITO_PROVIDER_CLIENT_ID` y `MCS_PROVIDER_SYNC_CLIENT_ID` debe ser **idéntico** a `WALLET_DIAG_SYNC_CLIENT_ID` de Provider. Esa triple igualdad es condición de integración.
+
+### 5. Secuencia QA de activación y pruebas negativas
+
+1. Mantener `MCS_COGNITO_ENABLED=false`, compilar y verificar Diagnostics; conservar configuración actual y rollback.
+2. Infraestructura configura el User Pool/Resource Server/App Clients y Secret `mcs-wallet-diagnostics-config`, redes y manifiesto QA. Desarrollo valida los valores entregados y habilita `MCS_COGNITO_ENABLED=true` en overlay QA.
+3. Probar `401` para ID token, JWT expirado, otro issuer, firma inválida; `403` para client ID incorrecto o scope insuficiente; `2xx` únicamente con scope+cliente correctos.
+4. Probar endpoints administrativos con `mtc-wallet-diagnostics/diagnostics.read` y `.../diagnostics.admin` más cliente autorizado. Probar endpoint privado con **scope M2M exacto** y **client ID dedicado**, y denegar un token de administración aunque tenga privilegios elevados si no es el M2M.
+5. Tras aprobación, habilitar `WALLET_DIAG_SYNC_ENABLED=true` en **Provider** (no existe ese flag en Diagnostics) para probar provisionamiento/revocación, idempotencia, tombstones, reintentos y PostgreSQL real.
+6. Para PRD, exigir User Pool/configuración y secretos independientes, pruebas E2E, métricas, rollback y aprobación institucional. No afirmar homologación por solo `BUILD SUCCESS`.
+
+**Ajustes de código que pueden depender de Infraestructura:** formato real del issuer (el `CognitoJwtConfig` actual valida el patrón clásico `cognito-idp...`), claims efectivos de access token, decisiones de audiencia para usuarios, diseño de roles/entidad para portal y pruebas de seguridad con infraestructura QA. No cambiar estos contratos a ciegas sin los datos solicitados.
+
+Documentación AWS: [User Pools y scopes](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-define-resource-servers.html), [Endpoints OIDC](https://docs.aws.amazon.com/cognito/latest/developerguide/federation-endpoints.html), [Validación JWT](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-tokens-verifying-a-jwt.html).

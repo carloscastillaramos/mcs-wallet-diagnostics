@@ -82,6 +82,11 @@ logging:
     com.zaxxer.hikari: WARN
 mcs:
   diagnostics:
+    cognito:
+      enabled: ${MCS_COGNITO_ENABLED:false}
+      issuer-uri: ${MCS_COGNITO_ISSUER_URI:}
+      admin-client-ids: ${MCS_COGNITO_ADMIN_CLIENT_IDS:}
+      provider-client-id: ${MCS_COGNITO_PROVIDER_CLIENT_ID:}
     # El sobre JWE es mayor que el JSON claro por Base64URL + RSA.
     maximum-body-bytes: ${MCS_MAX_BODY_BYTES:131072}
     maximum-events-per-batch: ${MCS_MAX_EVENTS_PER_BATCH:50}
