@@ -1,5 +1,6 @@
 package pe.gob.mtc.wallet.diagnostics.security;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import pe.gob.mtc.wallet.diagnostics.application.port.DiagnosticsRepository;
 import pe.gob.mtc.wallet.diagnostics.config.DiagnosticsProperties;
@@ -27,6 +28,7 @@ public class DeviceRequestAuthenticator {
     private final DiagnosticsProperties properties;
     private final Clock clock;
 
+    @Autowired
     public DeviceRequestAuthenticator(DiagnosticsRepository repository, DiagnosticsProperties properties) {
         this(repository, properties, Clock.systemUTC());
     }

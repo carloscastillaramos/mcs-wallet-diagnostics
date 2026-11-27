@@ -74,6 +74,22 @@ class IngestionServiceTest {
     }
 
     @Test
+    void acceptsRandomCorrelationTagButRejectsDniAndFreeText() {
+        var repo = mock(DiagnosticsRepository.class);
+        when(repo.reserveNonce(anyString(), anyString())).thenReturn(true);
+        when(repo.insertEvent(anyString(), any(StoredDiagnosticEvent.class))).thenReturn(true);
+        byte[] trace = new String(batch(), StandardCharsets.UTF_8)
+                .replace("\"NETWORK_STATE\":\"ONLINE\"",
+                    "\"CORRELATION_TAG\":\"" + "f".repeat(32) + "\"")
+                .getBytes(StandardCharsets.UTF_8);
+        assertEquals(1, create(repo).accept(DEVICE, "nonce_correlate_test_123", trace).accepted());
+        byte[] unsafe = new String(batch(), StandardCharsets.UTF_8)
+                .replace("\"NETWORK_STATE\":\"ONLINE\"", "\"CORRELATION_TAG\":\"12345678\"")
+                .getBytes(StandardCharsets.UTF_8);
+        assertThrows(DiagnosticsException.class, () -> create(repo).accept(DEVICE, "nonce_invalid_tag_123", unsafe));
+    }
+
+    @Test
     void rejectsMalformedEventWithoutInsertingNonce() {
         var repo = mock(DiagnosticsRepository.class);
         byte[] malformed = new String(batch(), StandardCharsets.UTF_8)

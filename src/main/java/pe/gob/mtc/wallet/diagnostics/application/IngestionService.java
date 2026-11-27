@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import java.io.IOException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Validator;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,16 +35,19 @@ public class IngestionService {
             "LICENSE_CLASS", Set.of("A", "B", "ESPECIAL", "UNKNOWN"),
             "CREDENTIAL_FORMAT", Set.of("MSO_MDOC", "SD_JWT", "LDP_VC", "CWT", "UNKNOWN"),
             "DEVICE_POSTURE", Set.of("CLEAN", "ROOTED", "EMULATOR", "DEBUGGER", "UNKNOWN"),
-            "FLOW_STAGE", Set.of("AUTH", "TOKEN", "OFFER", "REQUEST", "DOWNLOAD", "STORE", "PRESENT", "UNKNOWN")
+            "IDENTITY_STATE", Set.of("ACCREDITED", "IDENTITY_REQUIRED", "IDENTITY_PENDING", "IDENTITY_BLOCKED", "INSTALLATION_INACTIVE", "UNKNOWN"),
+            "VERIFIER_PERMISSION", Set.of("AUTHORIZED", "DENIED", "UNKNOWN"),
+            "FLOW_STAGE", Set.of("AUTH", "TOKEN", "OFFER", "REQUEST", "DOWNLOAD", "STORE", "PRESENT", "ENROLL", "REVOKE", "VERIFY", "UNKNOWN")
     );
     private static final Set<String> COMPONENTS = Set.of(
-            "WALLET", "CERTIFY", "MIMOTO", "VERIFY", "NETWORK", "SECURITY", "SSOIUGO");
+            "WALLET", "CERTIFY", "MIMOTO", "VERIFY", "PROVIDER", "NETWORK", "SECURITY", "SSOIUGO");
     private final DiagnosticsRepository repository;
     private final ObjectMapper mapper;
     private final Validator validator;
     private final DiagnosticsProperties properties;
     private final Clock clock;
 
+    @Autowired
     public IngestionService(DiagnosticsRepository repository, ObjectMapper mapper, Validator validator,
                             DiagnosticsProperties properties) {
         this(repository, mapper, validator, properties, Clock.systemUTC());
@@ -103,6 +107,13 @@ public class IngestionService {
         }
         if (event.attributes() == null) return;
         for (var entry : event.attributes().entrySet()) {
+            // A random, non-identifying operation correlation tag permits QA tracing
+            // across components without accepting DNI, tokens or transaction IDs.
+            if ("CORRELATION_TAG".equals(entry.getKey())) {
+                if (entry.getValue() == null || !entry.getValue().matches("[0-9a-f]{32}"))
+                    throw DiagnosticsException.invalid();
+                continue;
+            }
             Set<String> allowed = ATTRIBUTES.get(entry.getKey());
             if (allowed == null || !allowed.contains(entry.getValue())) {
                 throw DiagnosticsException.invalid();
