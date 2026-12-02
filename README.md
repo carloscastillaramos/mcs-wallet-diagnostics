@@ -63,6 +63,8 @@ API interna `PUT/DELETE /api/v1/internal/devices/{deviceId}/keys/{keyId}` con JW
 
 ## Configuración para Infraestructura — diferencial MTC (17/11/2026)
 
+**RC127 — arranque privado QA (si se incluye).** RC125 acreditó la persistencia JWE y JWKS local, no AWS. Mantener configuración real por ambiente y verificar Flyway, claves persistentes, issuer y ruta de salud. No asumir que `MCS_COGNITO_ENABLED=false` permite omitir las referencias obligatorias de Secrets/manifest; revisar los `secretKeyRef` existentes y configuración efectiva. No añade variables ni migraciones. No es condición para aprobar la semántica del catálogo A/B/E.
+
 **Alcance:** solo indicar acciones de configuración que cambian frente al despliegue anterior. **No pedir a Infraestructura que vuelva a configurar variables ya operativas y sin cambios.** Esta sección es documentación de fuentes del 17/11/2026, no una comparación certificada contra el commit efectivamente desplegado; completar esa comparación usando Git antes de poner la etiqueta definitiva «nueva» o «modificada» en los servicios existentes.
 
 **Clasificación:** `EXISTENTE` = conocida del despliegue previo (sin acción salvo variación real); `NUEVA MTC` = incorporada funcionalmente en la implementación reciente, pendiente de contrastar con el último commit desplegado; `CAMBIO DE USO` = misma variable o configuración pero distinta forma de suministrarla; `NUEVA INSTALACIÓN` = toda variable del microservicio nuevo. No confundir parámetros de construcción Docker con variables de ejecución.
@@ -110,6 +112,25 @@ API interna `PUT/DELETE /api/v1/internal/devices/{deviceId}/keys/{keyId}` con JW
 **Verificación histórica antes de la entrega:** ejecutar `git diff <commit-actualmente-desplegado> HEAD -- .` dentro de este repositorio, revisar cambios de `application.*`, Dockerfile, Helm, `*.env` y referencias de variables en el código. Marcar como `EXISTENTE` cualquier nombre que ya estuviera operativo y no haya cambiado su interpretación.
 
 ---
+
+### Inventario para Infraestructura — 01/12/2026, revisión RC121.1
+
+**No es una autorización de despliegue de RC121 en producción.** Este inventario deriva de las fuentes RC121, no de una inspección del EKS/DB de AWS. Comparar la imagen/commit y el esquema efectivamente desplegados con el candidato autorizado. Mantener los secretos y configuraciones existentes; no reinicializar bases ni ejecutar DDL de laboratorio. Aplicar únicamente migraciones pendientes de la versión aprobada, con respaldo, revisión DBA y aceptación previa en QA.
+
+#### Base de datos Diagnostics
+
+RC121 no modifica Diagnostics ni agrega columnas/tablas. Verificar historial `wallet_diagnostics.flyway_schema_history` y aplicar solamente las migraciones faltantes de la versión aprobada en [src/main/resources/db/migration](src/main/resources/db/migration): V1 `mcs_diag_device`, `mcs_diag_nonce`, `mcs_diag_event_registry`, `mcs_diag_event` (incluidas sus particiones), `mcs_diag_admin_audit`; V2 `mcs_diag_device_tombstone`. Si es instalación nueva, DBA prepara esquema y permisos, luego Flyway; si ya existe, no recrear. Con `SPRING_FLYWAY_ENABLED=false`, ejecutar Job de migración DBA antes de iniciar la app.
+
+```sql
+SELECT to_regclass('wallet_diagnostics.flyway_schema_history') AS flyway_history;
+SELECT table_name,column_name,data_type,is_nullable FROM information_schema.columns
+WHERE table_schema='wallet_diagnostics' ORDER BY table_name,ordinal_position;
+-- Solo si existe el historial:
+SELECT installed_rank,version,description,checksum,success
+FROM wallet_diagnostics.flyway_schema_history ORDER BY installed_rank;
+```
+
+No hay variables RC121 nuevas. Mantener configuración aprobada. Los tres nombres legacy `MCS_ADMIN_JWT_*` siguen referenciados en `application.yml` y en `k8s/deployment.yaml`; revisar el manifiesto y el arranque real antes de omitirlos, aun si Cognito está deshabilitado (no crear valores ficticios). No confundir dependencia del manifiesto Secret con validación runtime de JWT.
 
 ## Amazon Cognito — instrucciones de aprovisionamiento QA y PRD (23/11/2026)
 
