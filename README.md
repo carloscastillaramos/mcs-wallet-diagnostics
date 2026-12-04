@@ -194,3 +194,27 @@ El valor `MCS_COGNITO_PROVIDER_CLIENT_ID` y `MCS_PROVIDER_SYNC_CLIENT_ID` debe s
 **Ajustes de código que pueden depender de Infraestructura:** formato real del issuer (el `CognitoJwtConfig` actual valida el patrón clásico `cognito-idp...`), claims efectivos de access token, decisiones de audiencia para usuarios, diseño de roles/entidad para portal y pruebas de seguridad con infraestructura QA. No cambiar estos contratos a ciegas sin los datos solicitados.
 
 Documentación AWS: [User Pools y scopes](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-define-resource-servers.html), [Endpoints OIDC](https://docs.aws.amazon.com/cognito/latest/developerguide/federation-endpoints.html), [Validación JWT](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-tokens-verifying-a-jwt.html).
+
+### Infraestructura — RC149: identidad de artefacto y publicación candidata
+
+Versión declarada en las fuentes: **0.4.0**. Rama candidata propuesta `release/rc149`; no constituye autorización de despliegue. No se incrementa la versión en esta preparación; identificar cada artefacto por SHA de commit y digest, no reutilizar una etiqueta mutable. No existe AWS QA; los apartados históricos se interpretan exclusivamente como antecedentes de laboratorio. Para AWS Producción, `MTC_DEPLOYMENT_PROFILE=PRD` (obligatorio para los servicios Spring y el entrypoint de Gobernanza; no es variable de compilación de Wallet).
+
+Propiedades efectivas obligatorias al arrancar en modo institucional (valor explícito `true`; usar el mapeo de entorno descrito en este README/application.yml): `mcs.diagnostics.cognito.enabled`.
+
+Compilar desde el checkout limpio de este componente en CI autorizado. `APPROVED_COMMIT` debe contener el SHA completo del manifiesto aprobado (no se configura como identidad de runtime). La salida debe ser nueva; verificar la ruta efectiva del artefacto y mantener parámetros de firma y dependencias aprobados.
+
+```bash
+python3 tools/mtc_build.py --release RC149 \
+  --expected-revision "$APPROVED_COMMIT" \
+  --artifact "target/mcs-wallet-diagnostics.jar" -- mvn -B -DskipTests package
+```
+
+Verificar `MTC_BUILD_IDENTITY` cuando corresponda, estado COMMITTED, versión, revisión y digest. No publicar artefactos sin verificación; un PASS de identidad no equivale a salud de dependencias ni aceptación funcional. No crear nuevas etiquetas Git ni ejecutar estos comandos por el solo hecho de publicar una rama candidata.
+
+Configurar `MCS_COGNITO_ENABLED=true` (propiedad efectiva `mcs.diagnostics.cognito.enabled=true`, valor por defecto false; obligatorio con perfil institucional RC149). No sustituir por variables JWT legacy para eludir la política de arranque. Conservar issuer, scopes, allowlists y secretos aprobados descritos arriba. Usar `Dockerfile.release` con `target/mcs-wallet-diagnostics.jar` ya verificado; no recompilar con el Dockerfile histórico. No hay nueva migración o tabla por RC148. Esta política de arranque exige verificar la configuración real antes de desplegar.
+
+### Infraestructura — RC149: JAR versionado en Git
+
+Rama `release/rc149` (publicación y despliegue sujetos a autorización independiente). JAR ejecutable: `target/mcs-wallet-diagnostics.jar`. Versión declarada: `0.4.0`. Usar el artefacto exacto del commit de distribución; verificar tamaño y SHA-256 según `docs/RC149_ARTIFACT.json`. `revision`/`MTC_BUILD_IDENTITY` identifica el commit de fuentes padre del commit de distribución, no el SHA del commit que contiene el propio binario. No recompilar ni sustituir el JAR durante la construcción de la imagen; no incluir `target/` completo. El manifiesto relaciona el SHA del código y el digest del artefacto. No hay nuevas variables de runtime para esta entrega de binarios. Mantener desactivados los flags mDL no homologados. No hay AWS QA.
+
+Usar `docker build -f Dockerfile.release .` desde la raíz de Diagnostics; `Dockerfile.release.dockerignore` permite exclusivamente el JAR y Dockerfile correspondientes.

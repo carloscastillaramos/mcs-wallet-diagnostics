@@ -1,0 +1,4 @@
+*
+!Dockerfile.release
+!target/
+!target/mcs-wallet-diagnostics.jar
