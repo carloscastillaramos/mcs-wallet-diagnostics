@@ -213,8 +213,14 @@ Verificar `MTC_BUILD_IDENTITY` cuando corresponda, estado COMMITTED, versión, r
 
 Configurar `MCS_COGNITO_ENABLED=true` (propiedad efectiva `mcs.diagnostics.cognito.enabled=true`, valor por defecto false; obligatorio con perfil institucional RC149). No sustituir por variables JWT legacy para eludir la política de arranque. Conservar issuer, scopes, allowlists y secretos aprobados descritos arriba. Usar `Dockerfile.release` con `target/mcs-wallet-diagnostics.jar` ya verificado; no recompilar con el Dockerfile histórico. No hay nueva migración o tabla por RC148. Esta política de arranque exige verificar la configuración real antes de desplegar.
 
-### Infraestructura — RC149: JAR versionado en Git
+### Infraestructura — RC149: entrega de ejecutable fuera de Git
 
-Rama `release/rc149` (publicación y despliegue sujetos a autorización independiente). JAR ejecutable: `target/mcs-wallet-diagnostics.jar`. Versión declarada: `0.4.0`. Usar el artefacto exacto del commit de distribución; verificar tamaño y SHA-256 según `docs/RC149_ARTIFACT.json`. `revision`/`MTC_BUILD_IDENTITY` identifica el commit de fuentes padre del commit de distribución, no el SHA del commit que contiene el propio binario. No recompilar ni sustituir el JAR durante la construcción de la imagen; no incluir `target/` completo. El manifiesto relaciona el SHA del código y el digest del artefacto. No hay nuevas variables de runtime para esta entrega de binarios. Mantener desactivados los flags mDL no homologados. No hay AWS QA.
+`release/rc149` contiene fuentes, no los JAR ejecutables de esta entrega. Versión `0.4.0`. Obtener el binario aprobado por canal institucional de artefactos o compilarlo desde checkout limpio de la revisión autorizada con JDK 21 y Maven, usando el wrapper de identidad. El JAR precompilado fuera de Git identifica el commit de fuentes `c61d0a5c09d6fd1ff1b2fa278a215dd192d0bda2`, ancestro de la revisión documental final; no es el SHA del commit documental. Los cambios posteriores a esa compilación son exclusivamente de documentación. No usar un JAR de otra revisión funcional. Verificar SHA-256 y tamaño en `docs/RC149_ARTIFACT.json`; el archivo no contiene el binario. Si se recompila el commit final, generar un nuevo manifiesto y verificar su identidad y hash (pueden diferir).
 
-Usar `docker build -f Dockerfile.release .` desde la raíz de Diagnostics; `Dockerfile.release.dockerignore` permite exclusivamente el JAR y Dockerfile correspondientes.
+Ruta local requerida: `target/mcs-wallet-diagnostics.jar`. Contexto raíz, `docker build -f Dockerfile.release .`; usar Dockerfile.release.dockerignore. No descargar el JAR desde Git ni usar LFS. No incluir target completo. Para compilar en CI, definir `APPROVED_COMMIT` como SHA del checkout aprobado (no es una variable de runtime):
+
+```bash
+python3 tools/mtc_build.py --release RC149 --expected-revision "$APPROVED_COMMIT" --artifact "target/mcs-wallet-diagnostics.jar" -- mvn -B -DskipTests package
+```
+
+Mantener los prerrequisitos, perfiles, flags y controles de producción anteriores; esta corrección no autoriza despliegue ni habilitación mDL.

@@ -1,0 +1,18 @@
+{
+  "component": "mcs-wallet-diagnostics",
+  "release": "RC149",
+  "version": "0.4.0",
+  "source_commit": "c61d0a5c09d6fd1ff1b2fa278a215dd192d0bda2",
+  "path": "target/mcs-wallet-diagnostics.jar",
+  "sha256": "c872696008cd92a6da7285c9d36f96d497c605e61076f3a45c43e6c327744c39",
+  "bytes": 33352234,
+  "identity": {
+    "component": "mcs-wallet-diagnostics",
+    "status": "COMMITTED",
+    "version": "0.4.0",
+    "release": "RC149",
+    "revision": "c61d0a5c09d6fd1ff1b2fa278a215dd192d0bda2",
+    "builtAt": "2026-12-04T21:46:13Z"
+  },
+  "delivery": "OUTSIDE_GIT"
+}
